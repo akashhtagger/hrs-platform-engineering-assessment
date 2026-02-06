@@ -1,0 +1,226 @@
+---
+# New Relic Alert Policies for Kubernetes Observability
+# These alert conditions work with the OTel Collector + New Relic integration
+
+# =============================================================================
+# INFRASTRUCTURE ALERTS
+# =============================================================================
+
+infrastructure_alerts:
+  
+  - name: "High Node CPU Utilization"
+    description: "Alert when node CPU usage exceeds 85%"
+    severity: WARNING
+    enabled: true
+    condition:
+      nrql: |
+        SELECT average(system.cpu.utilization) * 100
+        FROM Metric
+        WHERE cluster.name = 'production-eks-cluster'
+        FACET k8s.node.name
+      threshold:
+        operator: above
+        value: 85
+        duration_minutes: 5
+    notification:
+      - slack-infrastructure
+      - email-platform-team
+  
+  - name: "Critical Node Memory"
+    description: "Page when node memory exceeds 95%"
+    severity: CRITICAL
+    enabled: true
+    condition:
+      nrql: |
+        SELECT average(system.memory.utilization) * 100
+        FROM Metric
+        WHERE cluster.name = 'production-eks-cluster'
+        FACET k8s.node.name
+      threshold:
+        operator: above
+        value: 95
+        duration_minutes: 2
+    notification:
+      - pagerduty-oncall
+      - slack-critical
+
+  - name: "High Disk Utilization"
+    description: "Alert when disk usage exceeds 85%"
+    severity: WARNING
+    enabled: true
+    condition:
+      nrql: |
+        SELECT average(system.filesystem.utilization) * 100
+        FROM Metric
+        WHERE cluster.name = 'production-eks-cluster'
+        AND device NOT LIKE '/dev/loop%'
+        FACET k8s.node.name, device
+      threshold:
+        operator: above
+        value: 85
+        duration_minutes: 10
+    notification:
+      - slack-infrastructure
+
+# =============================================================================
+# POD & CONTAINER ALERTS
+# =============================================================================
+
+pod_alerts:
+  
+  - name: "Pod Crash Loop"
+    description: "Alert when pod restarts exceed 5 times"
+    severity: CRITICAL
+    enabled: true
+    condition:
+      nrql: |
+        SELECT latest(kube_pod_container_status_restarts_total)
+        FROM Metric
+        WHERE cluster.name = 'production-eks-cluster'
+        FACET k8s.namespace.name, k8s.pod.name
+      threshold:
+        operator: above
+        value: 5
+        duration_minutes: 5
+    notification:
+      - pagerduty-oncall
+      - slack-pod-alerts
+
+  - name: "Deployment Replica Mismatch"
+    description: "Alert when available replicas don't match desired"
+    severity: WARNING
+    enabled: true
+    condition:
+      nrql: |
+        SELECT latest(kube_deployment_status_replicas_available) - 
+               latest(kube_deployment_spec_replicas)
+        FROM Metric
+        WHERE cluster.name = 'production-eks-cluster'
+        FACET k8s.deployment.name
+      threshold:
+        operator: not_equals
+        value: 0
+        duration_minutes: 15
+    notification:
+      - slack-deployments
+
+# =============================================================================
+# APPLICATION ALERTS
+# =============================================================================
+
+application_alerts:
+  
+  - name: "High Error Rate"
+    description: "Alert when error rate exceeds 1%"
+    severity: CRITICAL
+    enabled: true
+    condition:
+      nrql: |
+        SELECT filter(count(*), WHERE error = true) / count(*) * 100
+        FROM Span
+        WHERE cluster.name = 'production-eks-cluster'
+        FACET service.name, tenant
+      threshold:
+        operator: above
+        value: 1
+        duration_minutes: 5
+    notification:
+      - pagerduty-oncall
+      - slack-app-alerts
+
+  - name: "High Latency p95"
+    description: "Alert when p95 latency exceeds 200ms"
+    severity: WARNING
+    enabled: true
+    condition:
+      nrql: |
+        SELECT percentile(duration.ms, 95)
+        FROM Span
+        WHERE cluster.name = 'production-eks-cluster'
+        FACET service.name
+      threshold:
+        operator: above
+        value: 200
+        duration_minutes: 10
+    notification:
+      - slack-app-alerts
+
+  - name: "SLO Breach - Availability"
+    description: "Alert when availability falls below 99.9%"
+    severity: CRITICAL
+    enabled: true
+    condition:
+      nrql: |
+        SELECT percentage(
+          filter(count(*), WHERE http.status_code < 500),
+          count(*)
+        )
+        FROM Span
+        FACET service.name, tenant
+      threshold:
+        operator: below
+        value: 99.9
+        duration_minutes: 15
+    notification:
+      - pagerduty-oncall
+      - slack-critical
+
+# =============================================================================
+# DEPLOYMENT ALERTS
+# =============================================================================
+
+deployment_alerts:
+  
+  - name: "Deployment Failed"
+    description: "Alert when deployment fails"
+    severity: CRITICAL
+    enabled: true
+    condition:
+      nrql: |
+        SELECT count(*)
+        FROM Log
+        WHERE message LIKE '%deployment%failed%'
+        FACET k8s.namespace.name, k8s.deployment.name
+      threshold:
+        operator: above
+        value: 0
+        duration_minutes: 1
+    notification:
+      - slack-deployments
+      - email-devops
+
+  - name: "High Rollback Rate"
+    description: "Alert on frequent rollbacks"
+    severity: WARNING
+    enabled: true
+    condition:
+      nrql: |
+        SELECT count(*)
+        FROM Log
+        WHERE message LIKE '%rollback%'
+      threshold:
+        operator: above
+        value: 3
+        duration_minutes: 60
+    notification:
+      - slack-deployments
+
+---
+# Notification Channels Configuration
+
+notification_channels:
+  
+  slack-infrastructure:
+    type: slack
+    webhook_url: "https://hooks.slack.com/services/YOUR/WEBHOOK"
+    channel: "#infrastructure-alerts"
+  
+  pagerduty-oncall:
+    type: pagerduty
+    api_key: "YOUR_PAGERDUTY_KEY"
+    service_key: "YOUR_SERVICE_KEY"
+  
+  email-platform-team:
+    type: email
+    recipients:
+      - platform-team@company.com

@@ -1,0 +1,54 @@
+3_observability/
+├── QUICK_START.md                      # 5-minute deployment guide
+├── README.md                           # Project overview and reference
+├── verify-deployment.sh                # Automated verification script
+│
+├── otel/                               # OpenTelemetry Collector manifests
+│   ├── 00-namespace.yaml              # Namespace creation
+│   ├── 01-serviceaccount.yaml         # ServiceAccount for RBAC
+│   ├── 02-rbac.yaml                   # ClusterRole and ClusterRoleBinding
+│   ├── 03-configmap.yaml              # OTel Collector pipeline configuration
+│   ├── 04-collector-deployment.yaml   # Deployment (cluster-wide metrics & traces)
+│   └── 05-collector-daemonset.yaml    # DaemonSet (node metrics & logs)
+│
+├── newrelic/                           # New Relic integration
+│   ├── 01-license-secret.yaml         # Secret template for license key
+│   └── 02-exporter-config.md          # OTLP exporter documentation
+│
+├── dashboards/                         # Dashboard definitions
+│   ├── dashboard-definitions.md       # NRQL queries for all dashboards
+│   └── sli-slo-definitions.md         # Production SLI/SLO specifications
+│
+├── alerts/                             # Alert policies
+│   └── alert-policies.yaml            # Production-ready alert conditions
+│
+└── docs/                               # Additional documentation
+    ├── ARCHITECTURE.md                # System architecture and data flow
+    └── MULTI-TENANT.md                # Multi-tenancy implementation guide
+
+DEPLOYMENT ORDER:
+1. otel/00-namespace.yaml
+2. newrelic/01-license-secret.yaml (with your license key)
+3. otel/01-serviceaccount.yaml
+4. otel/02-rbac.yaml
+5. otel/03-configmap.yaml
+6. otel/04-collector-deployment.yaml
+7. otel/05-collector-daemonset.yaml
+
+QUICK START:
+  See QUICK_START.md for 5-minute deployment
+
+VERIFICATION:
+  Run: ./verify-deployment.sh
+
+KEY FEATURES:
+✓ Complete telemetry pipeline (metrics, traces, logs)
+✓ Multi-tenant isolation via labels
+✓ High availability (2 deployment replicas + DaemonSet)
+✓ Production-ready resource limits
+✓ Comprehensive dashboards and SLOs
+✓ Battle-tested alert policies
+✓ Security best practices (RBAC, TLS, secrets)
+✓ Auto-discovery of Kubernetes metadata
+✓ Prometheus scraping support
+✓ Application instrumentation ready
